@@ -8,5 +8,5 @@
  * ============================================================================
  */
 window.RADICAL_BINGO_CONFIG = {
-  API_URL: 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE'
+  API_URL: 'https://script.google.com/macros/s/AKfycbz_mptH6T6eUdNEg-if6vroEwSM6VyylskxxO1JDH7qBtF4fHqYSQv3-pMPwuB6UyRc/exec'
 };
