@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Radical Bingo</title>
+
+  <!-- KaTeX (Math Rendering) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+
+  <!-- MathLive (Interactive Visual Math Input) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/mathlive@0.101.0/dist/mathlive.min.js"></script>
+
+  <!-- Canvas Confetti -->
+  <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="configWarningBanner" class="config-banner hidden">
+    ⚠️ Setup needed: Open <code>config.js</code> in your GitHub repository and paste your Google Apps Script Web App URL (ending in <code>/exec</code>).
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span class="brand-badge">√</span>
+      <span>Radical Bingo</span>
+    </div>
+    <div id="topbarStudentMeta" class="topbar-meta hidden">
+      <span class="pill">Session: <strong id="topSessionCode">-----</strong></span>
+      <span class="pill" id="topStudentName">Student</span>
+      <span id="topStatusPill" class="pill pill-status-lobby">LOBBY</span>
+      <span id="topBingoPill" class="pill tag-bingo hidden">🏆 BINGO!</span>
+      <button type="button" class="btn btn-ghost-light" onclick="StudentApp.leaveSession()">Leave</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 1. STUDENT JOIN SCREEN -->
+    <section id="joinScreen" class="card center-screen">
+      <h2>Join Radical Bingo</h2>
+      <p class="subtitle">Enter the 5-character Session ID from your teacher and your name to get your unique Bingo card.</p>
+
+      <form id="joinForm" autocomplete="off">
+        <div class="form-group">
+          <label class="form-label" for="joinSessionId">Session ID</label>
+          <input id="joinSessionId" type="text" class="text-input code-input" maxlength="6" placeholder="e.g. K7M4P" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="joinStudentName">Your Name</label>
+          <input id="joinStudentName" type="text" class="text-input" maxlength="40" placeholder="First &amp; Last Name" required>
+        </div>
+
+        <button id="joinSubmitBtn" type="submit" class="btn btn-primary btn-block btn-lg">Join Game</button>
+        <div id="joinError" class="alert alert-danger hidden"></div>
+      </form>
+    </section>
+
+    <!-- 2. STUDENT GAME SCREEN -->
+    <section id="gameScreen" class="hidden">
+      <div class="view-switcher mobile-only">
+        <button id="tabQuestionBtn" type="button" class="view-tab active" onclick="StudentApp.setMobileTab('question')">
+          📝 Question
+        </button>
+        <button id="tabCardBtn" type="button" class="view-tab" onclick="StudentApp.setMobileTab('card')">
+          🎯 Bingo Card
+          <span id="mobileUnlockBadge" class="unlock-badge hidden">MARK!</span>
+        </button>
+      </div>
+
+      <div class="desktop-layout-bar">
+        <span style="font-size:0.8rem;color:#64748b;font-weight:700;">View:</span>
+        <button id="layoutBtn_split" type="button" class="mini-toggle-btn active" onclick="StudentApp.setDesktopLayout('split')">Side-by-Side</button>
+        <button id="layoutBtn_question" type="button" class="mini-toggle-btn" onclick="StudentApp.setDesktopLayout('question')">Question Only</button>
+        <button id="layoutBtn_card" type="button" class="mini-toggle-btn" onclick="StudentApp.setDesktopLayout('card')">
+          Bingo Card
+          <span id="desktopUnlockBadge" class="unlock-badge hidden">MARK!</span>
+        </button>
+      </div>
+
+      <div id="studentGrid" class="student-grid mobile-show-question">
+        <div id="questionPanel" class="card">
+          <div id="studentLobbyBox" class="lobby-banner">
+            <div class="spinner"></div>
+            <h2>You're in the Lobby!</h2>
+            <p class="subtitle" style="margin-bottom:0;">
+              Your unique 5×5 Radical Bingo card is ready. Waiting for your teacher to push <strong>Question 1</strong>...
+            </p>
+          </div>
+
+          <div id="studentActiveBox" class="hidden">
+            <div class="question-header">
+              <span id="qNumberBadge" class="q-number-badge">Question 1 of 24</span>
+              <span id="qCategoryBadge" class="q-category-badge">Simplifying Radicals</span>
+            </div>
+
+            <div class="math-prompt-box">
+              <div class="math-prompt-label">Simplify completely</div>
+              <div id="qPromptRender" class="math-prompt-render"></div>
+            </div>
+
+            <div class="math-input-section">
+              <div class="attempts-row">
+                <span>Your Simplified Answer</span>
+                <span class="attempt-pips">
+                  <span id="pip1" class="pip available"></span>
+                  <span id="pip2" class="pip available"></span>
+                  <span id="attemptsLabel" style="margin-left:4px;">2 tries remaining</span>
+                </span>
+              </div>
+
+              <div id="mathLiveContainer" class="math-field-wrapper">
+                <math-field id="mathField" placeholder="\text{Type answer...}"></math-field>
+              </div>
+
+              <div id="fallbackContainer" class="math-field-wrapper hidden">
+                <div id="fallbackMathPreview" class="fallback-preview"></div>
+                <input id="fallbackMathInput" type="text" class="text-input" placeholder="e.g. 2\sqrt{66} or \frac{\sqrt{2}}{2}" autocomplete="off">
+              </div>
+
+              <div class="math-toolbar">
+                <button type="button" class="math-tool-btn primary-tool math-control-btn" onmousedown="event.preventDefault()" onclick="MathInputController.insertRadical()" title="Insert square root and place cursor inside">
+                  <span id="btnRadicalIcon">√□</span>
+                  <small>Radical</small>
+                </button>
+                <button type="button" class="math-tool-btn primary-tool math-control-btn" onmousedown="event.preventDefault()" onclick="MathInputController.insertFraction()" title="Insert fraction (or turn current answer into numerator)">
+                  <span id="btnFractionIcon">a/b</span>
+                  <small>Fraction</small>
+                </button>
+                <button type="button" class="math-tool-btn math-control-btn" onmousedown="event.preventDefault()" onclick="MathInputController.moveNext()" title="Move cursor out of radical or to denominator">
+                  <span>→</span>
+                  <small>Move Out</small>
+                </button>
+                <button type="button" class="math-tool-btn math-control-btn" onmousedown="event.preventDefault()" onclick="MathInputController.backspace()" title="Delete last character">
+                  <span>⌫</span>
+                  <small>Delete</small>
+                </button>
+              </div>
+
+              <div class="math-action-row">
+                <button type="button" class="btn btn-secondary math-control-btn" onmousedown="event.preventDefault()" onclick="MathInputController.clear()">Clear</button>
+                <button id="submitAnswerBtn" type="button" class="btn btn-primary" onclick="StudentApp.submitAnswer()">Submit Answer</button>
+              </div>
+
+              <div class="input-tip">
+                Tip: Type a coefficient (e.g., <strong>2</strong>), click <strong>Radical</strong>, then type the number inside. For fractions, click <strong>Fraction</strong> or type <strong>/</strong>.
+              </div>
+
+              <div id="answerFeedback" class="alert hidden"></div>
+            </div>
+          </div>
+
+          <div id="studentEndedBox" class="lobby-banner hidden">
+            <h2>🏁 Game Complete!</h2>
+            <p class="subtitle">Your teacher has ended this Radical Bingo session. Your work is saved!</p>
+            <div style="font-size:1.3rem;font-weight:900;color:#1e40af;margin:10px 0;">
+              Score: <span id="endedScoreText">0 correct (0%)</span>
+            </div>
+            <div id="endedBingoBadge" class="hidden" style="margin-top:10px;">
+              <span class="status-tag tag-bingo" style="font-size:1rem;padding:6px 16px;">🏆 BINGO WINNER!</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="bingoPanel">
+          <div id="bingoPanelCard" class="card bingo-panel-card">
+            <div id="bingoStatusBar" class="bingo-status-bar bingo-status-locked">
+              <span>🔒 Answer the current question correctly to mark your card.</span>
+            </div>
+
+            <div class="bingo-header-row" aria-hidden="true">
+              <div class="bingo-letter">B</div>
+              <div class="bingo-letter">I</div>
+              <div class="bingo-letter">N</div>
+              <div class="bingo-letter">G</div>
+              <div class="bingo-letter">O</div>
+            </div>
+
+            <div id="bingoGrid" class="bingo-grid is-locked"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="bingoModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div style="font-size:3rem;">🎉🏆🎉</div>
+      <div class="bingo-title-big">BINGO!</div>
+      <p class="subtitle" style="margin-bottom:20px;">
+        Awesome job simplifying radicals! You got <strong>5 in a row</strong> and your teacher has been notified!
+      </p>
+      <button type="button" class="btn btn-success btn-block btn-lg" onclick="StudentApp.closeBingoModal()">
+        Keep Playing &amp; View Card
+      </button>
+    </div>
+  </div>
+
+  <div id="rbToast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+  <script>
+    window.addEventListener('DOMContentLoaded', function() {
+      StudentApp.init();
+    });
+  </script>
+</body>
+</html>

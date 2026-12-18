@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Radical Bingo — Teacher Control Panel</title>
+
+  <!-- KaTeX (Math Rendering) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+
+  <!-- Canvas Confetti -->
+  <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="configWarningBanner" class="config-banner hidden">
+    ⚠️ Setup needed: Open <code>config.js</code> in your GitHub repository and paste your Google Apps Script Web App URL (ending in <code>/exec</code>).
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span class="brand-badge">√</span>
+      <span>Radical Bingo — Teacher Control Panel</span>
+    </div>
+    <div id="teacherTopActions" class="topbar-meta hidden">
+      <button type="button" class="btn btn-ghost-light" onclick="TeacherApp.printBackupCards()">🖨️ Print 4 Backup Cards</button>
+      <button type="button" class="btn btn-ghost-light" onclick="TeacherApp.copyStudentLink()">🔗 Copy Student Link</button>
+      <button type="button" class="btn btn-ghost-light" onclick="TeacherApp.logout()">Log Out</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 1. TEACHER PASSCODE GATE -->
+    <section id="teacherLoginScreen" class="card center-screen">
+      <h2>Teacher Sign In</h2>
+      <p class="subtitle">Enter your teacher passcode (configured in <code>Code.gs</code>) to manage live sessions.</p>
+
+      <form id="teacherLoginForm">
+        <div class="form-group">
+          <label class="form-label" for="teacherPasscodeInput">Teacher Passcode</label>
+          <input id="teacherPasscodeInput" type="password" class="text-input" placeholder="Enter passcode" required>
+        </div>
+
+        <button id="teacherLoginBtn" type="submit" class="btn btn-primary btn-block btn-lg">Unlock Teacher Panel</button>
+        <div id="teacherLoginError" class="alert alert-danger hidden"></div>
+      </form>
+
+      <hr style="border:none;border-top:1px solid #e2e8f0;margin:18px 0;">
+      <button type="button" class="btn btn-secondary btn-block" onclick="TeacherApp.testConnection()">
+        🔌 Test Google Sheet Connection
+      </button>
+      <div id="connectionTestResult" class="alert hidden"></div>
+    </section>
+
+    <!-- 2. TEACHER CONTROL DASHBOARD -->
+    <section id="teacherDashboard" class="hidden">
+      <div class="card" style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div>
+          <h3 style="margin-bottom:4px;">Start a Classroom Session</h3>
+          <div style="font-size:0.86rem;color:#475569;">
+            Generates a 5-character Session ID, pre-builds 25 unique shuffled Bingo cards, and opens the Lobby.
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <select id="orderSelect" class="text-input" style="width:auto;padding:9px 12px;font-weight:700;">
+            <option value="shuffled">Shuffled Questions</option>
+            <option value="sequential">Sequential (Q1 → Q24)</option>
+          </select>
+          <button id="createSessionBtn" type="button" class="btn btn-primary" onclick="TeacherApp.createSession()">
+            + Create New Session
+          </button>
+        </div>
+      </div>
+
+      <div id="noSessionPlaceholder" class="card" style="text-align:center;padding:42px 20px;">
+        <h3>No Active Session Yet</h3>
+        <p class="subtitle" style="margin-bottom:0;">
+          Click <strong>+ Create New Session</strong> above to generate a Session ID and open the student lobby.
+        </p>
+      </div>
+
+      <div id="activeSessionPanel" class="hidden">
+        <div id="winnersBanner" class="winners-banner hidden">
+          <div style="font-weight:900;color:#14532d;font-size:1.05rem;margin-bottom:6px;">🎉 BINGO WINNERS!</div>
+          <div id="winnersList"></div>
+        </div>
+
+        <div class="teacher-top-grid">
+          <div class="card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <h3 style="margin:0;">Live Session</h3>
+              <span id="teacherStatusPill" class="pill pill-status-lobby">LOBBY</span>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 14px;">
+              <div id="teacherSessionCode" class="session-code-hero">-----</div>
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                <button type="button" class="btn btn-secondary" onclick="TeacherApp.copySessionCode()">📋 Copy Code</button>
+                <button type="button" class="btn btn-secondary" onclick="TeacherApp.copyStudentLink()">🔗 Copy Join Link</button>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="pushNextBtn" type="button" class="btn btn-success btn-lg" style="flex:2;min-width:220px;" onclick="TeacherApp.pushNextQuestion()">
+                ▶ Start Game (Push Question 1)
+              </button>
+              <button id="endSessionBtn" type="button" class="btn btn-danger" style="flex:1;min-width:120px;" onclick="TeacherApp.endSession()">
+                End Session
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div id="teacherLobbyNotice" style="text-align:center;padding:24px 10px;">
+              <h3>Lobby is Open</h3>
+              <p class="subtitle" style="margin-bottom:0;">
+                Have students join using the Session ID on the left. Click <strong>Start Game (Push Question 1)</strong> when ready!
+              </p>
+            </div>
+
+            <div id="teacherQuestionContent" class="hidden">
+              <div class="question-header">
+                <span id="teacherQNum" class="q-number-badge">Question 1 of 24</span>
+                <span id="teacherQCat" class="q-category-badge">Category</span>
+              </div>
+
+              <div class="math-prompt-box" style="min-height:92px;padding:16px;margin-bottom:10px;">
+                <div id="teacherPromptRender" class="math-prompt-render" style="font-size:1.85rem;"></div>
+              </div>
+
+              <div class="teacher-answer-box">
+                <div>
+                  <span style="font-size:0.78rem;font-weight:800;text-transform:uppercase;color:#166534;display:block;">
+                    Simplified Answer
+                  </span>
+                  <div id="teacherAnswerRender" style="font-size:1.4rem;font-weight:700;color:#14532d;margin-top:2px;"></div>
+                </div>
+                <button id="toggleAnswerBtn" type="button" class="btn btn-secondary" style="padding:6px 11px;font-size:0.82rem;" onclick="TeacherApp.toggleAnswerVisibility()">
+                  Hide Answer
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div id="kpiJoined" class="kpi-value" style="color:#1e40af;">0</div>
+            <div class="kpi-label">Joined</div>
+          </div>
+          <div class="kpi-card">
+            <div id="kpiCorrect" class="kpi-value" style="color:#16a34a;">0</div>
+            <div class="kpi-label">Correct (Current Q)</div>
+          </div>
+          <div class="kpi-card">
+            <div id="kpiWrong" class="kpi-value" style="color:#dc2626;">0</div>
+            <div class="kpi-label">Wrong / Out</div>
+          </div>
+          <div class="kpi-card">
+            <div id="kpiPending" class="kpi-value" style="color:#d97706;">0</div>
+            <div class="kpi-label">Pending / Trying</div>
+          </div>
+          <div class="kpi-card">
+            <div id="kpiBingo" class="kpi-value" style="color:#7c3aed;">0</div>
+            <div class="kpi-label">BINGO Winners</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+            <h3 style="margin:0;">Live Class Progress</h3>
+            <span style="font-size:0.82rem;color:#64748b;font-weight:600;">Auto-refreshes every 3.5s</span>
+          </div>
+          <div class="roster-table-wrap">
+            <table class="roster-table">
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Current Question</th>
+                  <th>Card Marked?</th>
+                  <th>Total Score</th>
+                  <th>BINGO</th>
+                </tr>
+              </thead>
+              <tbody id="rosterTableBody">
+                <tr>
+                  <td colspan="5" style="text-align:center;color:#64748b;padding:24px;">Waiting for students...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Hidden Print-Only Backup Cards Sheet -->
+  <section id="printSheet">
+    <div id="printCardsGrid" class="print-cards-grid"></div>
+  </section>
+
+  <div id="rbToast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+  <script>
+    window.addEventListener('DOMContentLoaded', function() {
+      TeacherApp.init();
+    });
+  </script>
+</body>
+</html>
